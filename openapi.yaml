@@ -1,0 +1,231 @@
+openapi: 3.0.3
+info:
+  title: Custom Scheduler API
+  description: API для управления валютами и планирования задач
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:3000
+
+security:
+  - BearerAuth: []
+
+paths:
+  /currency:
+    get:
+      summary: Получить список всех валют
+      tags: ["Currency"]
+      responses: 
+        '200':
+          description: Успешный результат запроса
+          content:
+            application/json:
+              schema:
+                type: array
+                items: 
+                  $ref: '#/components/schemas/Currency'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+
+    post:
+      summary: Создать новую валюту
+      tags: ["Currency"]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CurrencyInput'
+      responses:
+        '201':
+          description: Валюта успешно создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Currency'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+  
+  /currency/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: ID валюты
+        schema:
+          type: integer
+          minimum: 1
+          example: 1
+
+    get:
+      summary: Получить валюту по ID
+      tags: ["Currency"]
+      responses:
+        '200':
+          description: Валюта найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Currency'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+    put:
+      summary: Обновить валюту по ID
+      tags: ["Currency"]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CurrencyInput'
+      responses:
+        '200':
+          description: Валюта успешно обновлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Currency'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+    
+    delete:
+      summary: Удалить валюту по ID
+      tags: ["Currency"]
+      responses:
+        '204':
+          description: Валюта успешно удалена
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Введите JWT токен
+  
+  schemas:
+    Currency:
+      type: object
+      required:
+        - id
+        - name
+        - ticker
+      properties:
+        id:
+          type: integer
+          description: ID
+          example: 1
+        name:
+          type: string
+          description: Название валюты
+          example: US Dollar
+        ticker:
+          type: string
+          description: Тикер валюты
+          example: USD
+    
+    CurrencyInput:
+      type: object
+      required:
+        - name
+        - ticker
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: Название валюты
+          example: US Dollar
+        ticker:
+          type: string
+          minLength: 1
+          description: Тикер валюты
+          example: USD
+    
+    ErrorModel:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - type
+            - message
+          properties:
+            type:
+              type: string
+              example: ValidationError
+            message:
+              type: string
+              example: Name must be non-empty string
+    
+  responses:
+    400BadRequest:
+      description: Ошибка валидации входных данных
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorModel'
+          example:
+            error:
+              type: ValidationError
+              message: 'id must be positive integer (Field: 0)'
+      
+    401Unauthorized:
+      description: Заголовок авторизации отсутствует или невалиден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorModel'
+          example:
+            error:
+              type: UnauthorizedError
+              message: Missing authorization header
+
+    403Forbidden:
+      description: JWT токен истек или невалиден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorModel'
+          example:
+            error:
+              type: ForbiddenError
+              message: Invalid or expired token
+
+    404NotFound:
+      description: Ресурс не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorModel'
+          example:
+            error:
+              type: NotFoundError
+              message: 'Currency item not found (Resource: 0)'

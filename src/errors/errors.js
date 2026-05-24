@@ -23,4 +23,23 @@ class NotFoundError extends AppError {
     }
 }
 
-module.exports = { ValidationError, NotFoundError };
+class UnauthorizedError extends AppError {
+    constructor(message = 'Unauthorized') {
+        super(message, 401);
+    }
+}
+
+class ForbiddenError extends AppError {
+    constructor(message = 'Forbidden: Access is denied') {
+        super(message, 403);
+    }
+}
+
+class ConfigurationError extends AppError {
+    constructor(message, validationErrors = []) {
+        super(message);
+        this.validationErrors = validationErrors;
+    }
+}
+
+module.exports = { AppError, ValidationError, NotFoundError, UnauthorizedError, ForbiddenError, ConfigurationError };
