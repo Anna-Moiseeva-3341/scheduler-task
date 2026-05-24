@@ -2,8 +2,14 @@ const config = require('./src/config/config');
 const Logger = require('./src/logger');
 const Scheduler = require('./src/scheduler');
 
+const createApp = require('./src/app');
+const startServer = require('./src/server');
+
 const logger = new Logger(config.appName, console, config.logLevel);
 const scheduler = new Scheduler(logger, config.defaultInterval);
+
+const app = createApp(config.jwtKey);
+startServer(app, config.port, logger);
 
 logger.info(`CustomScheduler v${config.version} started`);
 
