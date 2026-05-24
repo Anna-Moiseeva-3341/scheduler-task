@@ -54,11 +54,13 @@ function createFetchClient() {
     });
 }
 
-function createTestApp(fetchClient) {
+function createTestApp(fetchClient, dependencies = {}) {
     return createApp(jwtKey, {
         currencyStore: createCurrencyStore(),
         fetchClient,
-        binanceBaseUrl: 'https://binance.test'
+        binanceBaseUrl: 'https://binance.test',
+        binanceRetryDelayMs: 0,
+        ...dependencies
     });
 }
 
@@ -103,8 +105,14 @@ test('GET /price returns Binance rates for stored ticker', async () => {
         ]
     });
     expect(fetchClient).toHaveBeenCalledTimes(2);
-    expect(fetchClient).toHaveBeenCalledWith(expect.stringContaining('/api/v3/exchangeInfo'));
-    expect(fetchClient).toHaveBeenCalledWith(expect.stringContaining('/api/v3/ticker/price'));
+    expect(fetchClient).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v3/exchangeInfo'),
+        expect.objectContaining({ signal: expect.any(Object) })
+    );
+    expect(fetchClient).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v3/ticker/price'),
+        expect.objectContaining({ signal: expect.any(Object) })
+    );
 });
 
 test('GET /price returns 404 when ticker is not stored', async () => {
@@ -144,4 +152,149 @@ test('GET /price returns 502 when Binance request fails', async () => {
         .set('Authorization', authHeader());
 
     expect(response.status).toBe(502);
+});
+
+test('GET /price returns 502 when Binance request times out', async () => {
+    const fetchClient = jest.fn((url, options) => new Promise((resolve, reject) => {
+        options.signal.addEventListener('abort', () => {
+            reject(new Error(`Aborted request: ${url}`));
+        });
+    }));
+    const app = createTestApp(fetchClient, {
+        binanceTimeoutMs: 1,
+        binanceRetries: 0
+    });
+
+    await createCurrency(app, { name: 'Bitcoin', ticker: 'BTC' });
+
+    const response = await request(app)
+        .get('/price')
+        .query({ currency: 'BTC' })
+        .set('Authorization', authHeader());
+
+    expect(response.status).toBe(502);
+    expect(fetchClient).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v3/exchangeInfo'),
+        expect.objectContaining({ signal: expect.any(Object) })
+    );
+});
+
+test('GET /price retries retryable Binance request failure', async () => {
+    let exchangeInfoCalls = 0;
+    const fetchClient = jest.fn(async (url) => {
+        if (url.includes('/api/v3/exchangeInfo')) {
+            exchangeInfoCalls += 1;
+
+            if (exchangeInfoCalls === 1) {
+                return createJsonResponse({}, 503);
+            }
+
+            return createJsonResponse({
+                symbols: [
+                    {
+                        symbol: 'BTCUSDT',
+                        baseAsset: 'BTC',
+                        quoteAsset: 'USDT'
+                    }
+                ]
+            });
+        }
+
+        if (url.includes('/api/v3/ticker/price')) {
+            return createJsonResponse([
+                { symbol: 'BTCUSDT', price: '101000.00000000' }
+            ]);
+        }
+
+        throw new Error(`Unexpected url: ${url}`);
+    });
+    const app = createTestApp(fetchClient);
+
+    await createCurrency(app, { name: 'Bitcoin', ticker: 'BTC' });
+
+    const response = await request(app)
+        .get('/price')
+        .query({ currency: 'BTC' })
+        .set('Authorization', authHeader());
+
+    expect(response.status).toBe(200);
+    expect(response.body.rates).toEqual([
+        {
+            symbol: 'BTCUSDT',
+            baseAsset: 'BTC',
+            quoteAsset: 'USDT',
+            price: '101000.00000000'
+        }
+    ]);
+    expect(exchangeInfoCalls).toBe(2);
+});
+
+test('GET /price returns 502 for invalid Binance exchangeInfo response', async () => {
+    const fetchClient = jest.fn(async (url) => {
+        if (url.includes('/api/v3/exchangeInfo')) {
+            return createJsonResponse({
+                symbols: [
+                    {
+                        symbol: 'BTCUSDT',
+                        baseAsset: 'BTC'
+                    }
+                ]
+            });
+        }
+
+        if (url.includes('/api/v3/ticker/price')) {
+            return createJsonResponse([
+                { symbol: 'BTCUSDT', price: '101000.00000000' }
+            ]);
+        }
+
+        throw new Error(`Unexpected url: ${url}`);
+    });
+    const app = createTestApp(fetchClient);
+
+    await createCurrency(app, { name: 'Bitcoin', ticker: 'BTC' });
+
+    const response = await request(app)
+        .get('/price')
+        .query({ currency: 'BTC' })
+        .set('Authorization', authHeader());
+
+    expect(response.status).toBe(502);
+    expect(response.body.error.message).toBe('Invalid Binance exchangeInfo symbol item');
+});
+
+test('GET /price returns 502 for invalid Binance ticker price response', async () => {
+    const fetchClient = jest.fn(async (url) => {
+        if (url.includes('/api/v3/exchangeInfo')) {
+            return createJsonResponse({
+                symbols: [
+                    {
+                        symbol: 'BTCUSDT',
+                        baseAsset: 'BTC',
+                        quoteAsset: 'USDT'
+                    }
+                ]
+            });
+        }
+
+        if (url.includes('/api/v3/ticker/price')) {
+            return createJsonResponse({
+                symbol: 'BTCUSDT',
+                price: '101000.00000000'
+            });
+        }
+
+        throw new Error(`Unexpected url: ${url}`);
+    });
+    const app = createTestApp(fetchClient);
+
+    await createCurrency(app, { name: 'Bitcoin', ticker: 'BTC' });
+
+    const response = await request(app)
+        .get('/price')
+        .query({ currency: 'BTC' })
+        .set('Authorization', authHeader());
+
+    expect(response.status).toBe(502);
+    expect(response.body.error.message).toBe('Invalid Binance ticker price response');
 });

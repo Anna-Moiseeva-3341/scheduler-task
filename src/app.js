@@ -12,7 +12,10 @@ function createApp(jwtKey, dependencies = {}) {
     const currencyStore = dependencies.currencyStore || createCurrencyStore();
     const currencyService = dependencies.currencyService || createCurrencyService(currencyStore, {
         fetchClient: dependencies.fetchClient,
-        binanceBaseUrl: dependencies.binanceBaseUrl
+        binanceBaseUrl: dependencies.binanceBaseUrl,
+        binanceTimeoutMs: dependencies.binanceTimeoutMs,
+        binanceRetries: dependencies.binanceRetries,
+        binanceRetryDelayMs: dependencies.binanceRetryDelayMs
     });
     app.use(express.json());
 
