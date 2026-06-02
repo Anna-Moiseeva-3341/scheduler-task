@@ -42,4 +42,23 @@ class ConfigurationError extends AppError {
     }
 }
 
-module.exports = { AppError, ValidationError, NotFoundError, UnauthorizedError, ForbiddenError, ConfigurationError };
+class ConflictError extends AppError {
+    constructor(message, fields = []) {
+        super(message, 409);
+        this.fields = fields;
+    }
+}
+
+class DatabaseError extends AppError {
+    constructor(message = 'Database operation failed') {
+        super(message, 500);
+    }
+}
+
+class ExternalServiceError extends AppError {
+    constructor(message = 'External service request failed') {
+        super(message, 502);
+    }
+}
+
+module.exports = { AppError, ValidationError, NotFoundError, UnauthorizedError, ForbiddenError, ConfigurationError, ConflictError, DatabaseError, ExternalServiceError };
