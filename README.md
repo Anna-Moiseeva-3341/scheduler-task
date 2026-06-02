@@ -13,6 +13,7 @@ cp .env.example .env
 - `JWT_KEY` - обязательный JWT secret (64 символа)
 - `DEFAULT_INTERVAL` - интервал выполнения задачи планировщика, по умолчанию `10000` (в мс)
 - `LOG_LEVEL` - уровень логирования: `trace`, `debug`, `info`, `warn`, `error`, по умолчанию `debug`
+- `DATABASE_PATH` - путь хранения данных БД sqlite
 
 ## API
 Все endpoint защищены JWT. Токен необходимо передавать в заголовке запроса
@@ -49,10 +50,11 @@ Authorization: Bearer <token>
 - `tests/` - unit тесты приложения (Jest)
 - `src/app.js` - создает экземпляр приложения, настраивает маршрутизацию 
 - `src/routes/` - роуты /currency и /price
-- `src/repositories/` - сохранение данных о валютах в память приложения (Map)
+- `src/repositories/` - сохранение данных о валютах через sqlite
 - `src/services/` - работа с сервисом currency
 - `src/middleware/` - middleware авторизации и обработки ошибок
 - `openapi.yaml` - описание endpoint'ов /currency по спецификации OpenAPI
+- `src/scripts/initDatabase.js` - скрипт инициализации БД
 
 ## Установка
 Для установки необходимо ввести команду:
@@ -89,4 +91,7 @@ npm run test:watch
 
 # Запуск с просмотром информации о покрытии кода тестами
 npm run test:coverage
+
+# Инициализация базы данных sqlite
+npm run db:init
 ```
