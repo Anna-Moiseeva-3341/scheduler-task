@@ -1,23 +1,29 @@
 const request = require('supertest');
 const jwt = require('jsonwebtoken');
-const createApp = require('../src/app');
+
+const createTestApp = require('./helpers/createTestApp');
 
 test('GET /status returns ok', async () => {
     const testKey = 'test-key';
-    const app = createApp(testKey);
+    const context = await createTestApp(testKey);
 
     const token = jwt.sign({ userId: 1 }, testKey);
-    const response = await request(app)
+    const response = await request(context.app)
         .get('/status')
         .set('Authorization', `Bearer ${token}`);
 
     expect(response.status).toBe(200);
     expect(response.text).toBe('ok');
+
+    await context.close();
 });
 
 test('GET /status returns 401 without token', async () => {
-    const app = createApp('test-key');
+    const testKey = 'test-key';
+    const context = await createTestApp(testKey);
 
-    const response = await request(app).get('/status');
+    const response = await request(context.app).get('/status');
     expect(response.status).toBe(401);
+
+    await context.close();
 });

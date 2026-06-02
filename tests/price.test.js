@@ -1,9 +1,26 @@
 const request = require('supertest');
 const jwt = require('jsonwebtoken');
-const createApp = require('../src/app');
-const createCurrencyStore = require('../src/repositories/currencyStore');
 
 const jwtKey = 'test-key';
+
+const createTestAppContext = require('./helpers/createTestApp');
+let context;
+
+afterEach(async () => {
+    if (context) {
+        await context.close();
+        context = null;
+    }
+});
+
+async function createTestApp(fetchClient, dependencies = {}) {
+    return createTestAppContext(jwtKey, {
+        fetchClient,
+        binanceBaseUrl: 'https://binance.test',
+        binanceRetryDelayMs: 0,
+        ...dependencies
+    });
+}
 
 function authHeader() {
     const token = jwt.sign({ userId: 1 }, jwtKey);
@@ -54,16 +71,6 @@ function createFetchClient() {
     });
 }
 
-function createTestApp(fetchClient, dependencies = {}) {
-    return createApp(jwtKey, {
-        currencyStore: createCurrencyStore(),
-        fetchClient,
-        binanceBaseUrl: 'https://binance.test',
-        binanceRetryDelayMs: 0,
-        ...dependencies
-    });
-}
-
 async function createCurrency(app, data) {
     return request(app)
         .post('/currency')
@@ -73,11 +80,10 @@ async function createCurrency(app, data) {
 
 test('GET /price returns Binance rates for stored ticker', async () => {
     const fetchClient = createFetchClient();
-    const app = createTestApp(fetchClient);
+    context = await createTestApp(fetchClient);
+    await createCurrency(context.app, { name: 'Bitcoin', ticker: 'btc' });
 
-    await createCurrency(app, { name: 'Bitcoin', ticker: 'btc' });
-
-    const response = await request(app)
+    const response = await request(context.app)
         .get('/price')
         .query({ currency: 'btc' })
         .set('Authorization', authHeader());
@@ -117,9 +123,10 @@ test('GET /price returns Binance rates for stored ticker', async () => {
 
 test('GET /price returns 404 when ticker is not stored', async () => {
     const fetchClient = createFetchClient();
-    const app = createTestApp(fetchClient);
 
-    const response = await request(app)
+    context = await createTestApp(fetchClient);
+
+    const response = await request(context.app)
         .get('/price')
         .query({ currency: 'BTC' })
         .set('Authorization', authHeader());
@@ -130,9 +137,11 @@ test('GET /price returns 404 when ticker is not stored', async () => {
 
 test('GET /price returns 400 without currency parameter', async () => {
     const fetchClient = createFetchClient();
-    const app = createTestApp(fetchClient);
 
-    const response = await request(app)
+    context = await createTestApp(fetchClient);
+    await createCurrency(context.app, { name: 'Bitcoin', ticker: 'btc' });
+
+    const response = await request(context.app)
         .get('/price')
         .set('Authorization', authHeader());
 
@@ -142,11 +151,11 @@ test('GET /price returns 400 without currency parameter', async () => {
 
 test('GET /price returns 502 when Binance request fails', async () => {
     const fetchClient = jest.fn(async () => createJsonResponse({}, 500));
-    const app = createTestApp(fetchClient);
 
-    await createCurrency(app, { name: 'Bitcoin', ticker: 'BTC' });
+    context = await createTestApp(fetchClient);
+    await createCurrency(context.app, { name: 'Bitcoin', ticker: 'btc' });
 
-    const response = await request(app)
+    const response = await request(context.app)
         .get('/price')
         .query({ currency: 'BTC' })
         .set('Authorization', authHeader());
@@ -160,14 +169,14 @@ test('GET /price returns 502 when Binance request times out', async () => {
             reject(new Error(`Aborted request: ${url}`));
         });
     }));
-    const app = createTestApp(fetchClient, {
+
+    context = await createTestApp(fetchClient, {
         binanceTimeoutMs: 1,
         binanceRetries: 0
     });
+    await createCurrency(context.app, { name: 'Bitcoin', ticker: 'btc' });
 
-    await createCurrency(app, { name: 'Bitcoin', ticker: 'BTC' });
-
-    const response = await request(app)
+    const response = await request(context.app)
         .get('/price')
         .query({ currency: 'BTC' })
         .set('Authorization', authHeader());
@@ -208,11 +217,11 @@ test('GET /price retries retryable Binance request failure', async () => {
 
         throw new Error(`Unexpected url: ${url}`);
     });
-    const app = createTestApp(fetchClient);
 
-    await createCurrency(app, { name: 'Bitcoin', ticker: 'BTC' });
+    context = await createTestApp(fetchClient);
+    await createCurrency(context.app, { name: 'Bitcoin', ticker: 'btc' });
 
-    const response = await request(app)
+    const response = await request(context.app)
         .get('/price')
         .query({ currency: 'BTC' })
         .set('Authorization', authHeader());
@@ -250,11 +259,11 @@ test('GET /price returns 502 for invalid Binance exchangeInfo response', async (
 
         throw new Error(`Unexpected url: ${url}`);
     });
-    const app = createTestApp(fetchClient);
 
-    await createCurrency(app, { name: 'Bitcoin', ticker: 'BTC' });
+    context = await createTestApp(fetchClient);
+    await createCurrency(context.app, { name: 'Bitcoin', ticker: 'btc' });
 
-    const response = await request(app)
+    const response = await request(context.app)
         .get('/price')
         .query({ currency: 'BTC' })
         .set('Authorization', authHeader());
@@ -286,11 +295,11 @@ test('GET /price returns 502 for invalid Binance ticker price response', async (
 
         throw new Error(`Unexpected url: ${url}`);
     });
-    const app = createTestApp(fetchClient);
 
-    await createCurrency(app, { name: 'Bitcoin', ticker: 'BTC' });
+    context = await createTestApp(fetchClient);
+    await createCurrency(context.app, { name: 'Bitcoin', ticker: 'btc' });
 
-    const response = await request(app)
+    const response = await request(context.app)
         .get('/price')
         .query({ currency: 'BTC' })
         .set('Authorization', authHeader());
