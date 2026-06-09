@@ -4,23 +4,21 @@ const createErrorHandler = require('./middleware/errorHandler');
 
 const createCurrencyRouter = require('./routes/currency');
 const createPriceRouter = require('./routes/price');
-const createCurrencyService = require('./services/currencyService');
+const createPriceService = require('./services/priceService');
+
+const { ConfigurationError, NotFoundError } = require('./errors/errors');
 
 function createApp(jwtKey, dependencies = {}) {
     const app = express();
     const currencyRepository = dependencies.currencyRepository;
 
     if (!currencyRepository) {
-        throw new Error('currencyRepository dependency is required');
+        throw new ConfigurationError('currencyRepository dependency is required');
     }
 
-    const currencyService = dependencies.currencyService || createCurrencyService(currencyRepository, {
-        fetchClient: dependencies.fetchClient,
-        binanceBaseUrl: dependencies.binanceBaseUrl,
-        binanceTimeoutMs: dependencies.binanceTimeoutMs,
-        binanceRetries: dependencies.binanceRetries,
-        binanceRetryDelayMs: dependencies.binanceRetryDelayMs
-    });
+    const priceRepository = dependencies.priceRepository;
+
+    const priceService = dependencies.priceService || createPriceService(currencyRepository, priceRepository);
     app.use(express.json());
 
     app.get('/status', authMiddleware(jwtKey), (req, res) => {
@@ -28,9 +26,8 @@ function createApp(jwtKey, dependencies = {}) {
     });
 
     app.use('/currency', authMiddleware(jwtKey), createCurrencyRouter(currencyRepository));
-    app.use('/price', authMiddleware(jwtKey), createPriceRouter(currencyService));
+    app.use('/price', authMiddleware(jwtKey), createPriceRouter(priceService));
 
-    const { NotFoundError } = require('./errors/errors');
     app.use((req, res, next) => {
         next(new NotFoundError('Endpoint not found', req.originalUrl));
     });
