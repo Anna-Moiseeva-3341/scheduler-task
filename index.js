@@ -9,33 +9,32 @@ const createSqliteDatabase = require('./src/database/sqlite');
 const initDatabase = require('./src/database/initDatabase');
 const createCurrencyRepository = require('./src/repositories/currencyRepository');
 
+const createPriceRepository = require('./src/repositories/priceRepository');
+const createPriceSyncService = require('./src/services/priceSyncService');
+
 const logger = new Logger(config.appName, console, config.logLevel);
 const scheduler = new Scheduler(logger, config.defaultInterval);
-
-const mainTask = () => {
-    const reqId = Math.floor(Math.random() * 100);
-    logger.debug('Starting main task func', { reqId });
-
-    try {
-        logger.info('Main task executed successfully', { reqId });
-    } catch (err) {
-        logger.error('Task failed', err, { reqId });
-    }
-};
 
 async function bootstrap() {
     const db = createSqliteDatabase(config.databasePath);
     await initDatabase(db);
 
     const currencyRepository = createCurrencyRepository(db);
-    const app = createApp(config.jwtKey, { currencyRepository, logger });
+    const priceRepository = createPriceRepository(db);
+    const app = createApp(config.jwtKey, { currencyRepository, logger, priceRepository });
+
+    const priceSyncService = createPriceSyncService(currencyRepository, priceRepository, { logger });
 
     startServer(app, config.port, logger);
     logger.info(`CustomScheduler v${config.version} started`);
-    scheduler.scheduleTask('main', mainTask);
+    scheduler.scheduleTask('price-sync', () => {
+        priceSyncService.syncAll().catch((err) => {
+            logger.error('Price sync failed', err);
+        });
+    }, config.defaultInterval);
 }
 
 bootstrap().catch((err) => {
     logger.error('Application startup failed', err);
     process.exit(1);
-});
+}); 
