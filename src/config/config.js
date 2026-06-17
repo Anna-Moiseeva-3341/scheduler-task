@@ -25,6 +25,8 @@ function validateEnv() {
         errors.push('DEFAULT_INTERVAL must be a positive integer');
     }
 
+    const dbPath = process.env.DATABASE_PATH || './data/app.sqlite'
+
     if (errors.length > 0) {
         throw new ConfigurationError('Environment validation failed', errors);
     }
@@ -36,6 +38,7 @@ function validateEnv() {
         jwtKey: jwtKey,
         defaultInterval: interval,
         logLevel: logLevel,
+        databasePath: dbPath,
     }
 };
 

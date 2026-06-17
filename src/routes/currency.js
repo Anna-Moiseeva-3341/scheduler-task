@@ -30,16 +30,21 @@ function validateCurrency(data) {
     };
 }
 
-function createCurrencyRouter(currencyStore) {
+function createCurrencyRouter(currencyRepository) {
     const router = express.Router();
 
-    router.get('/', (req, res) => {
-        res.json(currencyStore.findAll());
+    router.get('/', async (req, res, next) => {
+        try {
+            const items = await currencyRepository.findAll();
+            res.json(items);
+        } catch (err) {
+            next(err);
+        }
     });
 
-    router.get('/:id', (req, res, next) => {
+    router.get('/:id', async (req, res, next) => {
         try {
-            const item = currencyStore.findById(parseId(req.params.id));
+            const item = await currencyRepository.findById(parseId(req.params.id));
 
             if (!item) {
                 throw new NotFoundError('Currency item not found', req.params.id);
@@ -51,19 +56,19 @@ function createCurrencyRouter(currencyStore) {
         }
     });
 
-    router.post('/', (req, res, next) => {
+    router.post('/', async (req, res, next) => {
         try {
-            const item = currencyStore.create(validateCurrency(req.body));
+            const item = await currencyRepository.create(validateCurrency(req.body));
             res.status(201).json(item);
         } catch (err) {
             next(err);
         }
     });
 
-    router.put('/:id', (req, res, next) => {
+    router.put('/:id', async (req, res, next) => {
         try {
             const id = parseId(req.params.id);
-            const item = currencyStore.update(id, validateCurrency(req.body));
+            const item = await currencyRepository.update(id, validateCurrency(req.body));
 
             if (!item) {
                 throw new NotFoundError('Currency item not found', req.params.id);
@@ -75,10 +80,10 @@ function createCurrencyRouter(currencyStore) {
         }
     });
 
-    router.delete('/:id', (req, res, next) => {
+    router.delete('/:id', async (req, res, next) => {
         try {
             const id = parseId(req.params.id);
-            const success = currencyStore.remove(id);
+            const success = await currencyRepository.remove(id);
 
             if (!success) {
                 throw new NotFoundError('Currency item not found', req.params.id);

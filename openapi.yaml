@@ -51,6 +51,8 @@ paths:
           $ref: '#/components/responses/401Unauthorized'
         '403':
           $ref: '#/components/responses/403Forbidden'
+        '409':
+          $ref: '#/components/responses/409Conflict'
   
   /currency/{id}:
     parameters:
@@ -229,3 +231,14 @@ components:
             error:
               type: NotFoundError
               message: 'Currency item not found (Resource: 0)'
+
+    409Conflict:
+      description: Конфликт операции с данными
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorModel'
+          example:
+            error:
+              type: ConflictError
+              message: 'Currency ticker already exists'

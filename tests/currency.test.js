@@ -1,30 +1,30 @@
 const request = require('supertest');
 const jwt = require('jsonwebtoken');
-const createApp = require('../src/app');
-const createCurrencyStore = require('../src/repositories/currencyStore');
 
 const jwtKey = 'test-key';
+
+const createTestApp = require('./helpers/createTestApp');
+let context;
+
+beforeEach(async () => {
+    context = await createTestApp(jwtKey);
+});
+
+afterEach(async () => {
+    await context.close();
+});
 
 function authHeader() {
     const token = jwt.sign({ userId: 1 }, jwtKey);
     return `Bearer ${token}`;
 }
 
-function createTestApp() {
-    return createApp(jwtKey, { currencyStore: createCurrencyStore() });
-}
-
 async function createCurrency(app, data) {
-    return request(app)
-        .post('/currency')
-        .set('Authorization', authHeader())
-        .send(data);
+    return request(app).post('/currency').set('Authorization', authHeader()).send(data);
 }
 
 test('POST /currency creates item', async () => {
-    const app = createTestApp();
-
-    const response = await createCurrency(app, {
+    const response = await createCurrency(context.app, {
         name: 'US Dollar',
         ticker: 'USD'
     });
@@ -38,12 +38,10 @@ test('POST /currency creates item', async () => {
 });
 
 test('GET /currency returns all items', async () => {
-    const app = createTestApp();
+    await createCurrency(context.app, { name: 'US Dollar', ticker: 'USD' });
+    await createCurrency(context.app, { name: 'Euro', ticker: 'EUR' });
 
-    await createCurrency(app, { name: 'US Dollar', ticker: 'USD' });
-    await createCurrency(app, { name: 'Euro', ticker: 'EUR' });
-
-    const response = await request(app)
+    const response = await request(context.app)
         .get('/currency')
         .set('Authorization', authHeader());
 
@@ -55,11 +53,9 @@ test('GET /currency returns all items', async () => {
 });
 
 test('GET /currency/:id returns item by id', async () => {
-    const app = createTestApp();
+    await createCurrency(context.app, { name: 'US Dollar', ticker: 'USD' });
 
-    await createCurrency(app, { name: 'US Dollar', ticker: 'USD' });
-
-    const response = await request(app)
+    const response = await request(context.app)
         .get('/currency/1')
         .set('Authorization', authHeader());
 
@@ -72,11 +68,9 @@ test('GET /currency/:id returns item by id', async () => {
 });
 
 test('PUT /currency/:id updates item', async () => {
-    const app = createTestApp();
+    await createCurrency(context.app, { name: 'US Dollar', ticker: 'USD' });
 
-    await createCurrency(app, { name: 'US Dollar', ticker: 'USD' });
-
-    const response = await request(app)
+    const response = await request(context.app)
         .put('/currency/1')
         .set('Authorization', authHeader())
         .send({ name: 'Euro', ticker: 'EUR' });
@@ -90,17 +84,15 @@ test('PUT /currency/:id updates item', async () => {
 });
 
 test('DELETE /currency/:id deletes item', async () => {
-    const app = createTestApp();
+    await createCurrency(context.app, { name: 'US Dollar', ticker: 'USD' });
 
-    await createCurrency(app, { name: 'US Dollar', ticker: 'USD' });
-
-    const deleteResponse = await request(app)
+    const deleteResponse = await request(context.app)
         .delete('/currency/1')
         .set('Authorization', authHeader());
 
     expect(deleteResponse.status).toBe(204);
 
-    const getResponse = await request(app)
+    const getResponse = await request(context.app)
         .get('/currency/1')
         .set('Authorization', authHeader());
 
@@ -108,9 +100,7 @@ test('DELETE /currency/:id deletes item', async () => {
 });
 
 test('POST /currency returns 400 for invalid item', async () => {
-    const app = createTestApp();
-
-    const response = await createCurrency(app, { name: 'US Dollar' });
+    const response = await createCurrency(context.app, { name: 'US Dollar' });
 
     expect(response.status).toBe(400);
 });

@@ -1,4 +1,4 @@
-const { AppError, NotFoundError, ValidationError } = require('../errors/errors');
+const { AppError, NotFoundError, ValidationError, ExternalServiceError, ConfigurationError } = require('../errors/errors');
 const BINANCE_URL = 'https://api.binance.com';
 const BINANCE_TIMEOUT_MS = 3000;
 const BINANCE_RETRIES = 2;
@@ -22,7 +22,7 @@ function isNonEmptyString(value) {
 
 function validateExchangeInfo(data) {
     if (!data || typeof data !== 'object' || !Array.isArray(data.symbols)) {
-        throw new AppError('Invalid Binance exchangeInfo response', 502);
+        throw new ExternalServiceError('Invalid Binance exchangeInfo response');
     }
 
     data.symbols.forEach((symbolInfo) => {
@@ -33,7 +33,7 @@ function validateExchangeInfo(data) {
             !isNonEmptyString(symbolInfo.baseAsset) ||
             !isNonEmptyString(symbolInfo.quoteAsset)
         ) {
-            throw new AppError('Invalid Binance exchangeInfo symbol item', 502);
+            throw new ExternalServiceError('Invalid Binance exchangeInfo symbol item');
         }
     });
 
@@ -42,7 +42,7 @@ function validateExchangeInfo(data) {
 
 function validateTickerPrices(data) {
     if (!Array.isArray(data)) {
-        throw new AppError('Invalid Binance ticker price response', 502);
+        throw new ExternalServiceError('Invalid Binance ticker price response');
     }
 
     data.forEach((item) => {
@@ -52,7 +52,7 @@ function validateTickerPrices(data) {
             !isNonEmptyString(item.symbol) ||
             !isNonEmptyString(item.price)
         ) {
-            throw new AppError('Invalid Binance ticker price item', 502);
+            throw new ExternalServiceError('Invalid Binance ticker price item');
         }
     });
 
@@ -61,7 +61,7 @@ function validateTickerPrices(data) {
 
 async function fetchJson(fetchClient, url, options = {}) {
     if (typeof fetchClient !== 'function') {
-        throw new AppError('Fetch client is not available');
+        throw new ConfigurationError('Fetch client is not available');
     }
 
     const timeoutMs = options.timeoutMs ?? BINANCE_TIMEOUT_MS;
@@ -80,7 +80,7 @@ async function fetchJson(fetchClient, url, options = {}) {
                     continue;
                 }
 
-                throw new AppError(`Binance API request failed with status ${response.status}`, 502);
+                throw new ExternalServiceError(`Binance API request failed with status ${response.status}`);
             }
 
             return await response.json();
@@ -94,11 +94,11 @@ async function fetchJson(fetchClient, url, options = {}) {
                 continue;
             }
 
-            throw new AppError('Binance API request failed', 502);
+            throw new ExternalServiceError('Binance API request failed');
         }
     }
 
-    throw new AppError('Binance API request failed', 502);
+    throw new ExternalServiceError('Binance API request failed');
 }
 
 function buildUrl(baseUrl, pathname, searchParams = {}) {
@@ -115,7 +115,7 @@ function mapPricesBySymbol(prices) {
     return new Map(prices.map((item) => [item.symbol, item.price]));
 }
 
-function createCurrencyService(currencyStore, dependencies = {}) {
+function createCurrencyService(currencyRepository, dependencies = {}) {
     const fetchClient = dependencies.fetchClient || global.fetch;
     const binanceBaseUrl = dependencies.binanceBaseUrl || BINANCE_URL;
     const requestOptions = {
@@ -127,7 +127,7 @@ function createCurrencyService(currencyStore, dependencies = {}) {
     return {
         async findPricesByCurrency(currency) {
             const ticker = normalizeTicker(currency);
-            const storedCurrency = currencyStore.findByTicker(ticker);
+            const storedCurrency = await currencyRepository.findByTicker(ticker);
 
             if (!storedCurrency) {
                 throw new NotFoundError('Currency item not found', ticker);
