@@ -1,63 +1,9 @@
-const { AppError, NotFoundError, ValidationError, ExternalServiceError, ConfigurationError } = require('../errors/errors');
+const { AppError, ConfigurationError, ExternalServiceError } = require('../errors/errors');
+
 const BINANCE_URL = 'https://api.binance.com';
 const BINANCE_TIMEOUT_MS = 3000;
 const BINANCE_RETRIES = 2;
 const BINANCE_RETRY_DELAY_MS = 100;
-
-function normalizeTicker(value) {
-    if (typeof value !== 'string' || value.trim() === '') {
-        throw new ValidationError('Currency must be non-empty string', value);
-    }
-
-    return value.trim().toUpperCase();
-}
-
-function sleep(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function isNonEmptyString(value) {
-    return typeof value === 'string' && value.trim() !== '';
-}
-
-function validateExchangeInfo(data) {
-    if (!data || typeof data !== 'object' || !Array.isArray(data.symbols)) {
-        throw new ExternalServiceError('Invalid Binance exchangeInfo response');
-    }
-
-    data.symbols.forEach((symbolInfo) => {
-        if (
-            !symbolInfo ||
-            typeof symbolInfo !== 'object' ||
-            !isNonEmptyString(symbolInfo.symbol) ||
-            !isNonEmptyString(symbolInfo.baseAsset) ||
-            !isNonEmptyString(symbolInfo.quoteAsset)
-        ) {
-            throw new ExternalServiceError('Invalid Binance exchangeInfo symbol item');
-        }
-    });
-
-    return data;
-}
-
-function validateTickerPrices(data) {
-    if (!Array.isArray(data)) {
-        throw new ExternalServiceError('Invalid Binance ticker price response');
-    }
-
-    data.forEach((item) => {
-        if (
-            !item ||
-            typeof item !== 'object' ||
-            !isNonEmptyString(item.symbol) ||
-            !isNonEmptyString(item.price)
-        ) {
-            throw new ExternalServiceError('Invalid Binance ticker price item');
-        }
-    });
-
-    return data;
-}
 
 async function fetchJson(fetchClient, url, options = {}) {
     if (typeof fetchClient !== 'function') {
@@ -111,11 +57,55 @@ function buildUrl(baseUrl, pathname, searchParams = {}) {
     return url.toString();
 }
 
-function mapPricesBySymbol(prices) {
-    return new Map(prices.map((item) => [item.symbol, item.price]));
+function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function createCurrencyService(currencyRepository, dependencies = {}) {
+function isNonEmptyString(value) {
+    return typeof value === 'string' && value.trim() !== '';
+}
+
+function validateExchangeInfo(data) {
+    if (!data || typeof data !== 'object' || !Array.isArray(data.symbols)) {
+        throw new ExternalServiceError('Invalid Binance exchangeInfo response');
+    }
+
+    data.symbols.forEach((symbolInfo) => {
+        if (
+            !symbolInfo ||
+            typeof symbolInfo !== 'object' ||
+            !isNonEmptyString(symbolInfo.symbol) ||
+            !isNonEmptyString(symbolInfo.baseAsset) ||
+            !isNonEmptyString(symbolInfo.quoteAsset)
+        ) {
+            throw new ExternalServiceError('Invalid Binance exchangeInfo symbol item');
+        }
+    });
+
+    return data;
+}
+
+function validateTickerPrices(data) {
+    if (!Array.isArray(data)) {
+        throw new ExternalServiceError('Invalid Binance ticker price response');
+    }
+
+    data.forEach((item) => {
+        if (
+            !item ||
+            typeof item !== 'object' ||
+            !isNonEmptyString(item.symbol) ||
+            !isNonEmptyString(item.price)
+        ) {
+            throw new ExternalServiceError('Invalid Binance ticker price item');
+        }
+    });
+
+    return data;
+}
+
+
+function createPriceSyncService(currencyRepository, priceRepository, dependencies = {}) {
     const fetchClient = dependencies.fetchClient || global.fetch;
     const binanceBaseUrl = dependencies.binanceBaseUrl || BINANCE_URL;
     const requestOptions = {
@@ -125,12 +115,13 @@ function createCurrencyService(currencyRepository, dependencies = {}) {
     };
 
     return {
-        async findPricesByCurrency(currency) {
-            const ticker = normalizeTicker(currency);
-            const storedCurrency = await currencyRepository.findByTicker(ticker);
+        async syncAll() {
+            const currencies = await currencyRepository.findAll();
+            const tickers = new Set(currencies.map(item => item.ticker));
 
-            if (!storedCurrency) {
-                throw new NotFoundError('Currency item not found', ticker);
+            if (tickers.size === 0) {
+                await priceRepository.replaceAll([]);
+                return { updated: 0 };
             }
 
             const exchangeInfoUrl = buildUrl(binanceBaseUrl, '/api/v3/exchangeInfo', {
@@ -144,25 +135,22 @@ function createCurrencyService(currencyRepository, dependencies = {}) {
                 fetchJson(fetchClient, tickerPriceUrl, requestOptions).then(validateTickerPrices)
             ]);
 
-            const pricesBySymbol = mapPricesBySymbol(prices);
+            const pricesBySymbol = new Map(prices.map((item) => [item.symbol, item.price]));
+            
             const rates = exchangeInfo.symbols
-                .filter((symbolInfo) => (
-                    symbolInfo.baseAsset === ticker || symbolInfo.quoteAsset === ticker
-                ))
+                .filter((symbolInfo) => (tickers.has(symbolInfo.baseAsset) || tickers.has(symbolInfo.quoteAsset)))
                 .map((symbolInfo) => ({
                     symbol: symbolInfo.symbol,
                     baseAsset: symbolInfo.baseAsset,
                     quoteAsset: symbolInfo.quoteAsset,
                     price: pricesBySymbol.get(symbolInfo.symbol)
-                }))
-                .filter((rate) => rate.price);
+                })).filter((rate) => rate.price);
+            
+            await priceRepository.replaceAll(rates);
 
-            return {
-                currency: storedCurrency,
-                rates
-            };
+            return { updated: rates.length };
         }
-    };
+    }
 }
 
-module.exports = createCurrencyService;
+module.exports = createPriceSyncService;

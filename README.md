@@ -1,97 +1,144 @@
 # Custom Scheduler
-Node.js приложение с планировщиком задач и HTTP API. API поддерживает управление валютами, получение актуальных цен через публичное `Binance API` и JWT авторизацию.
+
+Node.js приложение с JWT-авторизацией, фоновым планировщиком и SQLite-хранилищем. Сервис позволяет управлять списком валют и получать кэшированные цены валютных пар из Binance.
+
+При запуске приложение инициализирует SQLite, поднимает HTTP API и запускает задачу `price-sync`. Эта задача раз в минуту получает данные из публичных endpoints Binance и обновляет таблицу `prices`. Endpoint `GET /price` читает уже сохраненные данные из SQLite.
 
 ## Конфигурация
-Перед запуском приложения необходимо задать переменные окружения в файле `.env`:
+
+Перед запуском создайте `.env` на основе `.env.example`:
+
 ```
-# скопируйте файл .env.example
 cp .env.example .env
-# при необходимости измените переменные окружения
 ```
 
-- `PORT` - порт сервера, по умолчанию `3000`
+Переменные окружения:
+
+- `PORT` - порт HTTP-сервера, по умолчанию `3000`
 - `JWT_KEY` - обязательный JWT secret (64 символа)
-- `DEFAULT_INTERVAL` - интервал выполнения задачи планировщика, по умолчанию `10000` (в мс)
-- `LOG_LEVEL` - уровень логирования: `trace`, `debug`, `info`, `warn`, `error`, по умолчанию `debug`
-- `DATABASE_PATH` - путь хранения данных БД sqlite
+- `DEFAULT_INTERVAL` - интервал по умолчанию для задач `Scheduler`, по умолчанию `10000` мс
+- `LOG_LEVEL` - уровень логирования: `trace`, `debug`, `info`, `warn`, `error`; по умолчанию `debug`
+- `DATABASE_PATH` - путь к SQLite, по умолчанию `./data/app.sqlite`.
 
 ## API
-Все endpoint защищены JWT. Токен необходимо передавать в заголовке запроса
+
+Все endpoints защищены JWT. Токен передается в заголовке:
+
 ```
 Authorization: Bearer <token>
 ```
 
+### Status
+
+- `GET /status` - проверка доступности API, возвращает `ok`.
+
 ### Currency
-- GET /currency - получить список валют
-- POST /currency - создать валюту
-- GET /currency/{id} - получить валюту по ID
-- PUT /currency/{id} - обновить валюту по ID
-- DELETE /currency/{id} - удалить валюту по ID
+
+- `GET /currency` - получить список валют
+- `POST /currency` - создать валюту
+- `GET /currency/{id}` - получить валюту по ID
+- `PUT /currency/{id}` - обновить валюту по ID
+- `DELETE /currency/{id}` - удалить валюту по ID
 
 ### Price
-- GET /price?currency=USD - получить цены для валюты через Binance API
+
+- `GET /price?currency=BTC` - получить кэшированные цены валютных пар, где сохраненный ticker является базовым или котируемым
+
+Пример ответа:
+
+```
+{
+    "currency": {
+        "id": 1,
+        "name": "Bitcoin",
+        "ticker": "BTC"
+    },
+    "rates": [
+        {
+            "symbol": "BTCUSDT",
+            "baseAsset": "BTC",
+            "quoteAsset": "USDT",
+            "price": "10000.00000000",
+            "updatedAt": "2026-06-09T12:00:00.000Z"
+        }
+    ]
+}
+```
+
+Если для валюты нет кэшированных цен, `rates` будет пустым массивом. Если ticker не сохранен как валюта, endpoint вернет `404`.
 
 ## OpenAPI
-Спецификация API (endpoints /currency) находится в файле `openapi.yaml`
 
-### Коды ошибок
-- 400 - ошибка валидации входных данных
-- 401 - отсутствует заголовок авторизации
-- 403 - JWT токен истек или невалиден
-- 404 - ресурс не найден
-- 502 - ошибка запроса к Binance API
+Спецификация API находится в `openapi.yaml`. Она описывает `/status`, `/currency` и `/price`, модели успешных ответов и формат ошибок.
+
+## Коды ошибок
+
+- `400` - ошибка валидации входных данных
+- `401` - отсутствует или некорректно оформлен заголовок авторизации
+- `403` - JWT токен истек или невалиден
+- `404` - ресурс или endpoint не найден
+- `409` - конфликт данных
+- `500` - внутренняя ошибка сервера или ошибка SQLite
+
+Ошибки фоновой синхронизации с Binance логируются через `Logger`.
 
 ## Структура проекта
-- `index.js` - точка входа
-- `src/config/config.js` - настройки параметров приложения 
-- `src/logger.js` - модуль логирования
-- `src/scheduler.js` - модуль управления задачами
-- `src/errors/errors.js` - библиотека кастомных ошибок
-- `tests/` - unit тесты приложения (Jest)
-- `src/app.js` - создает экземпляр приложения, настраивает маршрутизацию 
-- `src/routes/` - роуты /currency и /price
-- `src/repositories/` - сохранение данных о валютах через sqlite
-- `src/services/` - работа с сервисом currency
-- `src/middleware/` - middleware авторизации и обработки ошибок
-- `openapi.yaml` - описание endpoint'ов /currency по спецификации OpenAPI
-- `src/scripts/initDatabase.js` - скрипт инициализации БД
+
+- `index.js` - точка входа, сборка зависимостей, запуск сервера и задачи `price-sync`
+- `src/app.js` - создание приложения, подключение middleware и роутов
+- `src/server.js` - запуск сервера
+- `src/config/config.js` - чтение и валидация переменных окружения
+- `src/logger.js` - логирование
+- `src/scheduler.js` - планировщик задач на базе `setInterval`
+- `src/database/` - инициализация таблиц `currencies` и `prices`
+- `src/repositories/` - доступ к данным валют и цен
+- `src/services/` - бизнес-логика получения цен из кэша и фоновой синхронизации с Binance
+- `src/routes/` -  роуты `/currency` и `/price`
+- `src/middleware/` - JWT-авторизация и обработчик ошибок
+- `src/errors/` - классы ошибок приложения
+- `src/scripts/initDatabase.js` - скрипт инициализации SQLite
+- `tests/` - Jest и Supertest тесты
+- `openapi.yaml` - спецификация API
 
 ## Установка
-Для установки необходимо ввести команду:
+
 ```
 npm install
 ```
 
-## Запуск 
-Для запуска приложения необходимо ввести команду:
+## Инициализация базы
+
+```
+npm run db:init
+```
+
+Скрипт создает таблицы `currencies` и `prices`, если они еще не существуют.
+
+## Запуск
+
 ```
 npm start
 ```
 
-## Пример вывода работы программы: 
+Пример логов:
+
 ```
-[2026-05-15T21:44:02.254Z] [INFO] [CustomScheduler] App v1.0.0 started
-[2026-05-15T21:44:02.261Z] [INFO] [CustomScheduler] Task "main" scheduled every 10000ms
-[2026-05-15T21:44:12.272Z] [DEBUG] [CustomScheduler] [req: 52] Starting main task func
-[2026-05-15T21:44:12.272Z] [INFO] [CustomScheduler] [req: 52] Main task executed successfully
+[2026-06-09T12:00:00.000Z] [INFO] [CustomScheduler] Server is up at http://localhost:3000
+[2026-06-09T12:00:00.001Z] [INFO] [CustomScheduler] CustomScheduler v1.0.0 started
+[2026-06-09T12:00:00.002Z] [INFO] [CustomScheduler] Task "price-sync" scheduled every 60000ms
 ```
 
-## Завершение работы
-Для завершения работы проекта необходимо нажать 
-`Ctrl + C`
+Для остановки приложения нажмите `Ctrl + C`.
 
 ## Тестирование
-Для запуска тестов необходимо ввести одну из указанных команд:
-```
+
+```sh
 # Запуск всех тестов
 npm test
 
 # Запуск в режиме разработки
 npm run test:watch
 
-# Запуск с просмотром информации о покрытии кода тестами
+# Отчет о покрытии тестами
 npm run test:coverage
-
-# Инициализация базы данных sqlite
-npm run db:init
 ```

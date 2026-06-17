@@ -20,7 +20,7 @@ function validateEnv() {
         errors.push('PORT must be a positive integer between 1 and 65535');
     }
 
-    const interval = Number(process.env.DEFAULT_INTERVAL) || 10000;
+    const interval = Number(process.env.DEFAULT_INTERVAL) || 60000;
     if (!Number.isInteger(interval) || interval <= 0) {
         errors.push('DEFAULT_INTERVAL must be a positive integer');
     }
