@@ -17,25 +17,31 @@ function createService({ currencies = [], fetchClient } = {}) {
         replaceAll: jest.fn().mockResolvedValue()
     };
 
+    const priceHistoryRepository = {
+        insertMany: jest.fn().mockResolvedValue()
+    };
+
     const service = createPriceSyncService(currencyRepository, priceRepository, {
         fetchClient,
         binanceBaseUrl: 'https://binance.test',
         binanceRetries: 0,
         binanceRetryDelayMs: 0,
-        binanceTimeoutMs: 1000
+        binanceTimeoutMs: 1000,
+        priceHistoryRepository
     });
 
-    return { service, currencyRepository, priceRepository };
+    return { service, currencyRepository, priceRepository, priceHistoryRepository };
 }
 
 test('syncAll clears prices when there are no stored currencies', async () => {
     const fetchClient = jest.fn();
-    const { service, priceRepository } = createService({ fetchClient });
+    const { service, priceRepository, priceHistoryRepository } = createService({ fetchClient });
 
     const result = await service.syncAll();
 
     expect(result).toEqual({ updated: 0 });
     expect(priceRepository.replaceAll).toHaveBeenCalledWith([]);
+    expect(priceHistoryRepository.insertMany).not.toHaveBeenCalled();
 });
 
 test('syncAll stores Binance rates matching stored tickers', async () => {
@@ -58,7 +64,7 @@ test('syncAll stores Binance rates matching stored tickers', async () => {
         ]));
     });
 
-    const { service, priceRepository } = createService({
+    const { service, priceRepository, priceHistoryRepository } = createService({
         currencies: [{ id: 1, name: 'Bitcoin', ticker: 'BTC' }],
         fetchClient
     });
@@ -91,11 +97,79 @@ test('syncAll throws ExternalServiceError for invalid exchangeInfo response', as
         return Promise.resolve(okJson([]));
     });
 
-    const { service, priceRepository } = createService({
+    const { service, priceRepository, priceHistoryRepository } = createService({
         currencies: [{ id: 1, name: 'Bitcoin', ticker: 'BTC' }],
         fetchClient
     });
 
     await expect(service.syncAll()).rejects.toBeInstanceOf(ExternalServiceError);
     expect(priceRepository.replaceAll).not.toHaveBeenCalled();
+    expect(priceHistoryRepository.insertMany).not.toHaveBeenCalled();
+});
+
+test('syncAll throws ExternalServiceError when ticker price response is invalid', async () => {
+    const fetchClient = jest.fn((url) => {
+        if (url.includes('/exchangeInfo')) {
+            return Promise.resolve(okJson({
+                symbols: [{ symbol: 'BTCUSDT', baseAsset: 'BTC', quoteAsset: 'USDT' }]
+            }));
+        }
+
+        return Promise.resolve(okJson({ invalid: true }));
+    });
+
+    const { service, priceRepository, priceHistoryRepository } = createService({
+        currencies: [{ id: 1, name: 'Bitcoin', ticker: 'BTC' }],
+        fetchClient
+    });
+
+    await expect(service.syncAll()).rejects.toBeInstanceOf(ExternalServiceError);
+    expect(priceRepository.replaceAll).not.toHaveBeenCalled();
+    expect(priceHistoryRepository.insertMany).not.toHaveBeenCalled();
+});
+
+test('syncAll throws ExternalServiceError when Binance asset format is invalid', async () => {
+    const fetchClient = jest.fn((url) => {
+        if (url.includes('/exchangeInfo')) {
+            return Promise.resolve(okJson({
+                symbols: [{ symbol: 'BTCUSDT', baseAsset: 'btc', quoteAsset: 'USDT' }]
+            }));
+        }
+
+        return Promise.resolve(okJson([
+            { symbol: 'BTCUSDT', price: '1010.10000000' }
+        ]));
+    });
+
+    const { service, priceRepository, priceHistoryRepository } = createService({
+        currencies: [{ id: 1, name: 'Bitcoin', ticker: 'BTC' }],
+        fetchClient
+    });
+
+    await expect(service.syncAll()).rejects.toBeInstanceOf(ExternalServiceError);
+    expect(priceRepository.replaceAll).not.toHaveBeenCalled();
+    expect(priceHistoryRepository.insertMany).not.toHaveBeenCalled();
+});
+
+test('syncAll throws ExternalServiceError when Binance price is not positive decimal string', async () => {
+    const fetchClient = jest.fn((url) => {
+        if (url.includes('/exchangeInfo')) {
+            return Promise.resolve(okJson({
+                symbols: [{ symbol: 'BTCUSDT', baseAsset: 'BTC', quoteAsset: 'USDT' }]
+            }));
+        }
+
+        return Promise.resolve(okJson([
+            { symbol: 'BTCUSDT', price: '0.00000000' }
+        ]));
+    });
+
+    const { service, priceRepository, priceHistoryRepository } = createService({
+        currencies: [{ id: 1, name: 'Bitcoin', ticker: 'BTC' }],
+        fetchClient
+    });
+
+    await expect(service.syncAll()).rejects.toBeInstanceOf(ExternalServiceError);
+    expect(priceRepository.replaceAll).not.toHaveBeenCalled();
+    expect(priceHistoryRepository.insertMany).not.toHaveBeenCalled();
 });

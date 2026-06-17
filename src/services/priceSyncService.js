@@ -4,6 +4,9 @@ const BINANCE_URL = 'https://api.binance.com';
 const BINANCE_TIMEOUT_MS = 3000;
 const BINANCE_RETRIES = 2;
 const BINANCE_RETRY_DELAY_MS = 100;
+const BINANCE_ASSET_PATTERN = /^[A-Z0-9]{1,20}$/;
+const BINANCE_SYMBOL_PATTERN = /^[A-Z0-9]{2,40}$/;
+const BINANCE_PRICE_PATTERN = /^\d+(\.\d+)?$/;
 
 async function fetchJson(fetchClient, url, options = {}) {
     if (typeof fetchClient !== 'function') {
@@ -61,8 +64,21 @@ function sleep(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function isNonEmptyString(value) {
-    return typeof value === 'string' && value.trim() !== '';
+function isBinanceAsset(value) {
+    return typeof value === 'string' && BINANCE_ASSET_PATTERN.test(value);
+}
+
+function isBinanceSymbol(value) {
+    return typeof value === 'string' && BINANCE_SYMBOL_PATTERN.test(value);
+}
+
+function isPositivePriceString(value) {
+    if (typeof value !== 'string' || value.length > 64 || !BINANCE_PRICE_PATTERN.test(value)) {
+        return false;
+    }
+
+    const numberValue = Number(value);
+    return Number.isFinite(numberValue) && numberValue > 0;
 }
 
 function validateExchangeInfo(data) {
@@ -74,9 +90,9 @@ function validateExchangeInfo(data) {
         if (
             !symbolInfo ||
             typeof symbolInfo !== 'object' ||
-            !isNonEmptyString(symbolInfo.symbol) ||
-            !isNonEmptyString(symbolInfo.baseAsset) ||
-            !isNonEmptyString(symbolInfo.quoteAsset)
+            !isBinanceSymbol(symbolInfo.symbol) ||
+            !isBinanceAsset(symbolInfo.baseAsset) ||
+            !isBinanceAsset(symbolInfo.quoteAsset)
         ) {
             throw new ExternalServiceError('Invalid Binance exchangeInfo symbol item');
         }
@@ -94,8 +110,8 @@ function validateTickerPrices(data) {
         if (
             !item ||
             typeof item !== 'object' ||
-            !isNonEmptyString(item.symbol) ||
-            !isNonEmptyString(item.price)
+            !isBinanceSymbol(item.symbol) ||
+            !isPositivePriceString(item.price)
         ) {
             throw new ExternalServiceError('Invalid Binance ticker price item');
         }
@@ -108,6 +124,7 @@ function validateTickerPrices(data) {
 function createPriceSyncService(currencyRepository, priceRepository, dependencies = {}) {
     const fetchClient = dependencies.fetchClient || global.fetch;
     const binanceBaseUrl = dependencies.binanceBaseUrl || BINANCE_URL;
+    const priceHistoryRepository = dependencies.priceHistoryRepository;
     const requestOptions = {
         timeoutMs: dependencies.binanceTimeoutMs,
         retries: dependencies.binanceRetries,
@@ -147,6 +164,9 @@ function createPriceSyncService(currencyRepository, priceRepository, dependencie
                 })).filter((rate) => rate.price);
             
             await priceRepository.replaceAll(rates);
+            if (priceHistoryRepository) {
+                await priceHistoryRepository.insertMany(rates);
+            }
 
             return { updated: rates.length };
         }

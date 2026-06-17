@@ -1,5 +1,13 @@
 const express = require('express');
 const { ValidationError, NotFoundError } = require('../errors/errors');
+const {
+    assertAllowedFields,
+    assertObject,
+    normalizeTicker,
+    validateNoQuery
+} = require('../validation/common');
+
+const CURRENCY_FIELDS = ['name', 'ticker'];
 
 function parseId(rawId) {
     const id = Number(rawId);
@@ -12,21 +20,16 @@ function parseId(rawId) {
 }
 
 function validateCurrency(data) {
-    if (!data || typeof data !== 'object' || Array.isArray(data)) {
-        throw new ValidationError('currency payload must be an object');
-    }
+    assertObject(data, 'currency payload must be an object');
+    assertAllowedFields(data, CURRENCY_FIELDS, 'currency payload');
 
     if (typeof data.name !== 'string' || data.name.trim() === '') {
         throw new ValidationError('name must be non-empty string', data.name);
     }
 
-    if (typeof data.ticker !== 'string' || data.ticker.trim() === '') {
-        throw new ValidationError('ticker must be non-empty string', data.ticker);
-    }
-
     return {
         name: data.name.trim(),
-        ticker: data.ticker.trim().toUpperCase()
+        ticker: normalizeTicker(data.ticker)
     };
 }
 
@@ -35,6 +38,7 @@ function createCurrencyRouter(currencyRepository) {
 
     router.get('/', async (req, res, next) => {
         try {
+            validateNoQuery(req.query);
             const items = await currencyRepository.findAll();
             res.json(items);
         } catch (err) {
@@ -44,6 +48,7 @@ function createCurrencyRouter(currencyRepository) {
 
     router.get('/:id', async (req, res, next) => {
         try {
+            validateNoQuery(req.query);
             const item = await currencyRepository.findById(parseId(req.params.id));
 
             if (!item) {
@@ -58,6 +63,7 @@ function createCurrencyRouter(currencyRepository) {
 
     router.post('/', async (req, res, next) => {
         try {
+            validateNoQuery(req.query);
             const item = await currencyRepository.create(validateCurrency(req.body));
             res.status(201).json(item);
         } catch (err) {
@@ -67,6 +73,7 @@ function createCurrencyRouter(currencyRepository) {
 
     router.put('/:id', async (req, res, next) => {
         try {
+            validateNoQuery(req.query);
             const id = parseId(req.params.id);
             const item = await currencyRepository.update(id, validateCurrency(req.body));
 
@@ -82,6 +89,7 @@ function createCurrencyRouter(currencyRepository) {
 
     router.delete('/:id', async (req, res, next) => {
         try {
+            validateNoQuery(req.query);
             const id = parseId(req.params.id);
             const success = await currencyRepository.remove(id);
 
