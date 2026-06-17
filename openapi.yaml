@@ -1,20 +1,12 @@
 openapi: 3.0.3
 info:
   title: Custom Scheduler API
-  description: API для управления валютами
   version: 1.0.0
-
-servers:
-  - url: http://localhost:3000
-
 security:
   - BearerAuth: []
-
 paths:
   /status:
     get:
-      summary: Проверить доступность API
-      tags: ["Status"]
       responses:
         '200':
           description: API доступен
@@ -22,16 +14,12 @@ paths:
             text/plain:
               schema:
                 type: string
-                example: ok
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
           $ref: '#/components/responses/403Forbidden'
-
   /currency:
     get:
-      summary: Получить список всех валют
-      tags: ["Currency"]
       responses:
         '200':
           description: Список валют
@@ -47,10 +35,7 @@ paths:
           $ref: '#/components/responses/403Forbidden'
         '500':
           $ref: '#/components/responses/500InternalServerError'
-
     post:
-      summary: Создать новую валюту
-      tags: ["Currency"]
       requestBody:
         required: true
         content:
@@ -74,21 +59,15 @@ paths:
           $ref: '#/components/responses/409Conflict'
         '500':
           $ref: '#/components/responses/500InternalServerError'
-
-  /currency/{id}:
+  '/currency/{id}':
     parameters:
       - name: id
         in: path
         required: true
-        description: Положительный integer ID валюты.
         schema:
           type: integer
           minimum: 1
-        example: 1
-
     get:
-      summary: Получить валюту по ID
-      tags: ["Currency"]
       responses:
         '200':
           description: Валюта найдена
@@ -106,10 +85,7 @@ paths:
           $ref: '#/components/responses/404NotFound'
         '500':
           $ref: '#/components/responses/500InternalServerError'
-
     put:
-      summary: Обновить валюту по ID
-      tags: ["Currency"]
       requestBody:
         required: true
         content:
@@ -135,10 +111,7 @@ paths:
           $ref: '#/components/responses/409Conflict'
         '500':
           $ref: '#/components/responses/500InternalServerError'
-
     delete:
-      summary: Удалить валюту по ID
-      tags: ["Currency"]
       responses:
         '204':
           description: Валюта удалена
@@ -150,41 +123,69 @@ paths:
           $ref: '#/components/responses/403Forbidden'
         '404':
           $ref: '#/components/responses/404NotFound'
+        '409':
+          $ref: '#/components/responses/409Conflict'
         '500':
           $ref: '#/components/responses/500InternalServerError'
-
-  /price:
+  /address:
     get:
-      summary: Получить кэшированные цены для валюты
-      description: Возвращает торговые пары из SQLite, где запрошенный ticker является baseAsset или quoteAsset. Кэш обновляется фоновой задачей price-sync.
-      tags: ["Price"]
-      parameters:
-        - name: currency
-          in: query
-          required: true
-          description: Ticker валюты, предварительно сохраненной через `/currency`.
-          schema:
-            type: string
-            minLength: 1
-          example: BTC
       responses:
         '200':
-          description: Валюта найдена, кэшированные цены возвращены
+          description: Список адресов
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PriceResponse'
-              example:
-                currency:
-                  id: 1
-                  name: Bitcoin
-                  ticker: BTC
-                rates:
-                  - symbol: BTCUSDT
-                    baseAsset: BTC
-                    quoteAsset: USDT
-                    price: "10000.00000000"
-                    updatedAt: "2026-06-09T12:00:00.000Z"
+                type: array
+                items:
+                  $ref: '#/components/schemas/Address'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '500':
+          $ref: '#/components/responses/500InternalServerError'
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddressInput'
+      responses:
+        '201':
+          description: Адрес создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Address'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '409':
+          $ref: '#/components/responses/409Conflict'
+        '500':
+          $ref: '#/components/responses/500InternalServerError'
+  '/address/{id}':
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      responses:
+        '200':
+          description: Адрес найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Address'
         '400':
           $ref: '#/components/responses/400BadRequest'
         '401':
@@ -195,15 +196,194 @@ paths:
           $ref: '#/components/responses/404NotFound'
         '500':
           $ref: '#/components/responses/500InternalServerError'
-
+    put:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddressInput'
+      responses:
+        '200':
+          description: Адрес обновлен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Address'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '409':
+          $ref: '#/components/responses/409Conflict'
+        '500':
+          $ref: '#/components/responses/500InternalServerError'
+    delete:
+      responses:
+        '204':
+          description: Адрес удален
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '500':
+          $ref: '#/components/responses/500InternalServerError'
+  '/blockchain/{currency}/height':
+    parameters:
+      - name: currency
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 20
+          pattern: '^[A-Za-z0-9]+$'
+    get:
+      responses:
+        '200':
+          description: Высота блокчейна получена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlockchainHeightResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '502':
+          $ref: '#/components/responses/502BadGateway'
+  '/blockchain/{currency}/address/{address}/balance':
+    parameters:
+      - name: currency
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 20
+          pattern: '^[A-Za-z0-9]+$'
+      - name: address
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+    get:
+      responses:
+        '200':
+          description: Баланс адреса получен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlockchainBalanceResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '502':
+          $ref: '#/components/responses/502BadGateway'
+  /price:
+    get:
+      parameters:
+        - name: currency
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 20
+            pattern: '^[A-Za-z0-9]+$'
+      responses:
+        '200':
+          description: 'Валюта найдена, кэшированные цены возвращены'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriceResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '500':
+          $ref: '#/components/responses/500InternalServerError'
+  /price/history:
+    get:
+      parameters:
+        - name: currency
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 20
+            pattern: '^[A-Za-z0-9]+$'
+        - name: quote
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 20
+            pattern: '^[A-Za-z0-9]+$'
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+      responses:
+        '200':
+          description: 'Валюта найдена, история цен возвращена'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriceHistoryResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '500':
+          $ref: '#/components/responses/500InternalServerError'
 components:
   securitySchemes:
     BearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: 'JWT токен в формате `Authorization: Bearer <token>`.'
-
   schemas:
     Currency:
       type: object
@@ -214,19 +394,15 @@ components:
       properties:
         id:
           type: integer
-          description: ID валюты.
-          example: 1
         name:
           type: string
-          description: Название валюты.
-          example: Bitcoin
         ticker:
           type: string
-          description: Уникальный ticker валюты в верхнем регистре.
-          example: BTC
-
+          maxLength: 20
+          pattern: '^[A-Z0-9]+$'
     CurrencyInput:
       type: object
+      additionalProperties: false
       required:
         - name
         - ticker
@@ -234,14 +410,52 @@ components:
         name:
           type: string
           minLength: 1
-          description: Название валюты. Пробелы по краям обрезаются.
-          example: Bitcoin
         ticker:
           type: string
           minLength: 1
-          description: Ticker валюты. Пробелы по краям обрезаются, значение сохраняется в верхнем регистре.
-          example: BTC
-
+          maxLength: 20
+          pattern: '^[A-Za-z0-9]+$'
+    Address:
+      type: object
+      required:
+        - id
+        - currencyId
+        - name
+        - address
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+        currencyId:
+          type: integer
+        name:
+          type: string
+        address:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    AddressInput:
+      type: object
+      additionalProperties: false
+      required:
+        - currencyId
+        - name
+        - address
+      properties:
+        currencyId:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+          minLength: 1
+        address:
+          type: string
+          minLength: 1
     PriceRate:
       type: object
       required:
@@ -253,26 +467,15 @@ components:
       properties:
         symbol:
           type: string
-          description: Binance symbol торговой пары.
-          example: BTCUSDT
         baseAsset:
           type: string
-          description: Базовый актив.
-          example: BTC
         quoteAsset:
           type: string
-          description: Котируемый актив.
-          example: USDT
         price:
           type: string
-          description: Цена из Binance ticker price, сохраненная как строка.
-          example: "10000.00000000"
         updatedAt:
           type: string
           format: date-time
-          description: Время обновления записи в SQLite.
-          example: "2026-06-09T12:00:00.000Z"
-
     PriceResponse:
       type: object
       required:
@@ -283,10 +486,81 @@ components:
           $ref: '#/components/schemas/Currency'
         rates:
           type: array
-          description: Кэшированные торговые пары. Может быть пустым массивом.
           items:
             $ref: '#/components/schemas/PriceRate'
-
+    PriceHistoryRate:
+      type: object
+      required:
+        - symbol
+        - baseAsset
+        - quoteAsset
+        - price
+        - fetchedAt
+      properties:
+        symbol:
+          type: string
+        baseAsset:
+          type: string
+        quoteAsset:
+          type: string
+        price:
+          type: string
+        fetchedAt:
+          type: string
+          format: date-time
+    PriceHistoryResponse:
+      type: object
+      required:
+        - currency
+        - rates
+      properties:
+        currency:
+          $ref: '#/components/schemas/Currency'
+        rates:
+          type: array
+          items:
+            $ref: '#/components/schemas/PriceHistoryRate'
+    BlockchainHeightResponse:
+      type: object
+      required:
+        - currency
+        - height
+        - updatedAt
+      properties:
+        currency:
+          type: string
+        height:
+          type: integer
+          minimum: 1
+        updatedAt:
+          type: string
+          format: date-time
+    BlockchainBalanceResponse:
+      type: object
+      required:
+        - currency
+        - address
+        - confirmedSats
+        - mempoolSats
+        - totalSats
+        - updatedAt
+      properties:
+        currency:
+          type: string
+        address:
+          type: string
+        confirmedSats:
+          type: integer
+          minimum: 0
+        mempoolSats:
+          type: integer
+          minimum: 0
+        totalSats:
+          type: integer
+          minimum: 0
+        updatedAt:
+          type: string
+          format: date-time
     ErrorModel:
       type: object
       required:
@@ -300,11 +574,8 @@ components:
           properties:
             type:
               type: string
-              example: ValidationError
             message:
               type: string
-              example: name must be non-empty string
-
   responses:
     400BadRequest:
       description: Ошибка валидации входных данных
@@ -312,95 +583,39 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorModel'
-          examples:
-            invalidId:
-              summary: Некорректный ID
-              value:
-                error:
-                  type: ValidationError
-                  message: "id must be positive integer (Field: 0)"
-            missingCurrency:
-              summary: Не передан query parameter currency
-              value:
-                error:
-                  type: ValidationError
-                  message: Currency must be non-empty string
-
     401Unauthorized:
       description: Заголовок авторизации отсутствует или невалиден
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorModel'
-          examples:
-            missingHeader:
-              summary: Нет Bearer token
-              value:
-                error:
-                  type: UnauthorizedError
-                  message: Missing authorization header
-            missingToken:
-              summary: Пустой Bearer token
-              value:
-                error:
-                  type: UnauthorizedError
-                  message: Token is missing
-
     403Forbidden:
       description: JWT токен истек или невалиден
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorModel'
-          example:
-            error:
-              type: ForbiddenError
-              message: Invalid or expired token
-
     404NotFound:
       description: Ресурс или endpoint не найден
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorModel'
-          examples:
-            missingCurrencyById:
-              summary: Валюта не найдена по ID
-              value:
-                error:
-                  type: NotFoundError
-                  message: "Currency item not found (Resource: 10)"
-            missingCurrencyByTicker:
-              summary: Валюта не найдена по ticker
-              value:
-                error:
-                  type: NotFoundError
-                  message: "Currency item not found (Resource: BTC)"
-            missingEndpoint:
-              summary: Endpoint не найден
-              value:
-                error:
-                  type: NotFoundError
-                  message: "Endpoint not found (Resource: /unknown)"
-
     409Conflict:
       description: Конфликт операции с данными
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorModel'
-          example:
-            error:
-              type: ConflictError
-              message: Currency ticker already exists
-
     500InternalServerError:
       description: Внутренняя ошибка сервера
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorModel'
-          example:
-            error:
-              type: InternalServerError
-              message: Internal server error
+    502BadGateway:
+      description: Ошибка внешнего сервиса
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorModel'

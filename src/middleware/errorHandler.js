@@ -2,6 +2,15 @@ const { AppError } = require('../errors/errors');
 
 function createErrorHandler(logger) {
     return function errorHandler(err, req, res, next) {
+        if (err.type === 'entity.parse.failed') {
+            return res.status(400).json({
+                error: {
+                    type: 'ValidationError',
+                    message: 'Request body must be valid JSON'
+                }
+            });
+        }
+
         const isAppError = err instanceof AppError;
         const statusCode = isAppError ? err.statusCode : 500;
 

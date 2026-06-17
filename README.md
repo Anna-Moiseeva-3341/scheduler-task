@@ -1,8 +1,8 @@
 # Custom Scheduler
 
-Node.js приложение с JWT-авторизацией, фоновым планировщиком и SQLite-хранилищем. Сервис позволяет управлять списком валют и получать кэшированные цены валютных пар из Binance.
+Node.js приложение с JWT-авторизацией, фоновым планировщиком и SQLite-хранилищем. Сервис позволяет управлять списком валют, отслеживаемыми адресами и получать цены валютных пар из Binance.
 
-При запуске приложение инициализирует SQLite, поднимает HTTP API и запускает задачу `price-sync`. Эта задача раз в минуту получает данные из публичных endpoints Binance и обновляет таблицу `prices`. Endpoint `GET /price` читает уже сохраненные данные из SQLite.
+При запуске приложение инициализирует SQLite, поднимает HTTP API и запускает задачу `price-sync`. Эта задача раз в минуту получает данные из публичных endpoints Binance, обновляет таблицу `prices` и добавляет снимки в `price_history`. Endpoint `GET /price` читает текущий кэш из SQLite, а `GET /price/history` возвращает накопленную историю.
 
 ## Конфигурация
 
@@ -16,9 +16,12 @@ cp .env.example .env
 
 - `PORT` - порт HTTP-сервера, по умолчанию `3000`
 - `JWT_KEY` - обязательный JWT secret (64 символа)
-- `DEFAULT_INTERVAL` - интервал по умолчанию для задач `Scheduler`, по умолчанию `10000` мс
+- `DEFAULT_INTERVAL` - интервал по умолчанию для задач `Scheduler`, по умолчанию `60000` мс
 - `LOG_LEVEL` - уровень логирования: `trace`, `debug`, `info`, `warn`, `error`; по умолчанию `debug`
 - `DATABASE_PATH` - путь к SQLite, по умолчанию `./data/app.sqlite`.
+- `BITCOIN_API_BASE_URL` - базовый URL Bitcoin API для получения высоты блокчейна, по умолчанию `https://blockstream.info/api`.
+
+Если переменная окружения задана, она должна пройти валидацию: некорректные `PORT`, `DEFAULT_INTERVAL`, `LOG_LEVEL`, `JWT_KEY` или пустой `DATABASE_PATH` останавливают запуск приложения.
 
 ## API
 
@@ -40,36 +43,39 @@ Authorization: Bearer <token>
 - `PUT /currency/{id}` - обновить валюту по ID
 - `DELETE /currency/{id}` - удалить валюту по ID
 
+### Address
+
+- `GET /address` - получить список отслеживаемых адресов
+- `POST /address` - создать отслеживаемый адрес
+- `GET /address/{id}` - получить адрес по ID
+- `PUT /address/{id}` - обновить адрес по ID
+- `DELETE /address/{id}` - удалить адрес по ID
+
 ### Price
 
 - `GET /price?currency=BTC` - получить кэшированные цены валютных пар, где сохраненный ticker является базовым или котируемым
+- `GET /price/history?currency=BTC&quote=USDT&from=2026-06-01T00:00:00.000Z&to=2026-06-17T00:00:00.000Z&limit=100` - получить историю сохраненных снимков цен
+
+### Blockchain
+
+- `GET /blockchain/BTC/height` - получить актуальную высоту Bitcoin blockchain
+- `GET /blockchain/BTC/address/{address}/balance` - получить актуальный баланс Bitcoin address
 
 Пример ответа:
 
 ```
 {
-    "currency": {
-        "id": 1,
-        "name": "Bitcoin",
-        "ticker": "BTC"
-    },
-    "rates": [
-        {
-            "symbol": "BTCUSDT",
-            "baseAsset": "BTC",
-            "quoteAsset": "USDT",
-            "price": "10000.00000000",
-            "updatedAt": "2026-06-09T12:00:00.000Z"
-        }
-    ]
+    "currency": "BTC",
+    "height": 848000,
+    "updatedAt": "2026-06-17T10:00:00.000Z"
 }
 ```
 
-Если для валюты нет кэшированных цен, `rates` будет пустым массивом. Если ticker не сохранен как валюта, endpoint вернет `404`.
+Сейчас поддерживается только `BTC`. Для неподдержанных валют endpoint возвращает `400`. Blockchain endpoints обращаются к внешнему Bitcoin API при каждом запросе и не сохраняют высоту или балансы в памяти приложения.
 
 ## OpenAPI
 
-Спецификация API находится в `openapi.yaml`. Она описывает `/status`, `/currency` и `/price`, модели успешных ответов и формат ошибок.
+Спецификация API находится в `openapi.yaml`. Она описывает `/status`, `/currency`, `/address`, `/price` и `/blockchain`, модели успешных ответов и формат ошибок.
 
 ## Коды ошибок
 
@@ -79,6 +85,7 @@ Authorization: Bearer <token>
 - `404` - ресурс или endpoint не найден
 - `409` - конфликт данных
 - `500` - внутренняя ошибка сервера или ошибка SQLite
+- `502` - ошибка внешнего сервиса
 
 Ошибки фоновой синхронизации с Binance логируются через `Logger`.
 
@@ -90,10 +97,10 @@ Authorization: Bearer <token>
 - `src/config/config.js` - чтение и валидация переменных окружения
 - `src/logger.js` - логирование
 - `src/scheduler.js` - планировщик задач на базе `setInterval`
-- `src/database/` - инициализация таблиц `currencies` и `prices`
-- `src/repositories/` - доступ к данным валют и цен
-- `src/services/` - бизнес-логика получения цен из кэша и фоновой синхронизации с Binance
-- `src/routes/` -  роуты `/currency` и `/price`
+- `src/database/` - инициализация таблиц `currencies`, `addresses`, `prices` и `price_history`
+- `src/repositories/` - доступ к данным валют, адресов, текущих цен и истории цен
+- `src/services/` - бизнес-логика получения цен из кэша, фоновой синхронизации с Binance и обращения к blockchain API
+- `src/routes/` -  роуты `/currency`, `/address`, `/price` и `/blockchain`
 - `src/middleware/` - JWT-авторизация и обработчик ошибок
 - `src/errors/` - классы ошибок приложения
 - `src/scripts/initDatabase.js` - скрипт инициализации SQLite
@@ -112,7 +119,7 @@ npm install
 npm run db:init
 ```
 
-Скрипт создает таблицы `currencies` и `prices`, если они еще не существуют.
+Скрипт создает таблицы `currencies`, `addresses`, `prices` и `price_history`, если они еще не существуют.
 
 ## Запуск
 
