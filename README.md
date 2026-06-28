@@ -91,19 +91,19 @@ Authorization: Bearer <token>
 
 ## Структура проекта
 
-- `index.js` - точка входа, сборка зависимостей, запуск сервера и задачи `price-sync`
-- `src/app.js` - создание приложения, подключение middleware и роутов
-- `src/server.js` - запуск сервера
-- `src/config/config.js` - чтение и валидация переменных окружения
-- `src/logger.js` - логирование
-- `src/scheduler.js` - планировщик задач на базе `setInterval`
+- `index.ts` - точка входа, сборка зависимостей, запуск сервера и задачи `price-sync`
+- `src/app.ts` - создание приложения, подключение middleware и роутов
+- `src/server.ts` - запуск сервера
+- `src/config/config.ts` - чтение и валидация переменных окружения
+- `src/logger.ts` - логирование
+- `src/scheduler.ts` - планировщик задач на базе `setInterval`
 - `src/database/` - инициализация таблиц `currencies`, `addresses`, `prices` и `price_history`
 - `src/repositories/` - доступ к данным валют, адресов, текущих цен и истории цен
 - `src/services/` - бизнес-логика получения цен из кэша, фоновой синхронизации с Binance и обращения к blockchain API
 - `src/routes/` -  роуты `/currency`, `/address`, `/price` и `/blockchain`
 - `src/middleware/` - JWT-авторизация и обработчик ошибок
 - `src/errors/` - классы ошибок приложения
-- `src/scripts/initDatabase.js` - скрипт инициализации SQLite
+- `src/scripts/initDatabase.ts` - скрипт инициализации SQLite
 - `tests/` - Jest и Supertest тесты
 - `openapi.yaml` - спецификация API
 
@@ -116,6 +116,7 @@ npm install
 ## Инициализация базы
 
 ```
+npm run build
 npm run db:init
 ```
 
@@ -124,6 +125,7 @@ npm run db:init
 ## Запуск
 
 ```
+npm run build
 npm start
 ```
 
